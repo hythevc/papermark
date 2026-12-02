@@ -804,6 +804,9 @@ export async function POST(request: NextRequest) {
                     data: page.file,
                     type: storageType,
                     teamId: link.teamId!,
+                    documentId: documentId,
+                    versionId: documentVersionId,
+                    pageNumber: page.pageNumber,
                   })
                 : null,
               // Always sign overlay URLs alongside whichever pages we sign

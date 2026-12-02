@@ -83,3 +83,91 @@ test("other signing failures still propagate", async () => {
     /signer down/,
   );
 });
+
+// --- Refusal logging: ids, no key contents beyond teamId/docId, level by status
+
+type Logged = { level: "warn" | "error"; args: unknown[] };
+
+function captureLogs(): Logged[] {
+  const logged: Logged[] = [];
+  console.warn = (...args: unknown[]) => logged.push({ level: "warn", args });
+  console.error = (...args: unknown[]) => logged.push({ level: "error", args });
+  return logged;
+}
+
+const PAGE_IDS = {
+  documentId: "cldocumentaaaaaaaaaaaaaaa",
+  versionId: "clversion0000000000000",
+  pageNumber: 7,
+};
+
+test("a 403 (other team's key) is logged at error level with ids and only the key's team/doc segments", async () => {
+  const originalError = console.error;
+  const logged = captureLogs();
+  try {
+    const url = await signPageFileOrNull({
+      data: PAGE_KEY,
+      type: DocumentStorageType.S3_PATH,
+      teamId: TEAM_B,
+      ...PAGE_IDS,
+    });
+    assert.equal(url, null);
+  } finally {
+    console.error = originalError;
+  }
+  assert.equal(logged.length, 1);
+  assert.equal(logged[0].level, "error");
+  const text = JSON.stringify(logged[0].args);
+  for (const expected of [
+    "403",
+    "team_mismatch",
+    TEAM_B,
+    PAGE_IDS.documentId,
+    PAGE_IDS.versionId,
+    '"pageNumber":7',
+    TEAM_A,
+    "doc_upload_a",
+  ]) {
+    assert.ok(
+      text.includes(expected),
+      `log should include ${expected}: ${text}`,
+    );
+  }
+  assert.ok(!text.includes("page-1.png"), "log must not include the filename");
+  assert.ok(!text.includes(PAGE_KEY), "log must not include the full key");
+});
+
+test("a 400 (malformed key) is logged at warn level with ids and no key contents", async () => {
+  const originalError = console.error;
+  const logged = captureLogs();
+  const malformed = `${TEAM_A}/doc_upload_a/%25%32%65%25%32%65/page-1.png`;
+  try {
+    const url = await signPageFileOrNull({
+      data: malformed,
+      type: DocumentStorageType.S3_PATH,
+      teamId: TEAM_A,
+      ...PAGE_IDS,
+    });
+    assert.equal(url, null);
+  } finally {
+    console.error = originalError;
+  }
+  assert.equal(logged.length, 1);
+  assert.equal(logged[0].level, "warn");
+  const text = JSON.stringify(logged[0].args);
+  for (const expected of [
+    "400",
+    "encoded_traversal",
+    PAGE_IDS.documentId,
+    PAGE_IDS.versionId,
+    '"pageNumber":7',
+  ]) {
+    assert.ok(
+      text.includes(expected),
+      `log should include ${expected}: ${text}`,
+    );
+  }
+  for (const forbidden of ["%25%32%65", "page-1.png", "doc_upload_a"]) {
+    assert.ok(!text.includes(forbidden), `log must not include ${forbidden}`);
+  }
+});

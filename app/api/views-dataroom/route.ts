@@ -1303,6 +1303,9 @@ export async function POST(request: NextRequest) {
                     data: page.file,
                     type: storageType,
                     teamId: link.teamId!,
+                    documentId: resolvedDocumentId,
+                    versionId: documentVersionId,
+                    pageNumber: page.pageNumber,
                   })
                 : null,
               pageLinks: inWindow

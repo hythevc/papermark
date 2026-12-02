@@ -115,6 +115,7 @@ export async function POST(request: NextRequest) {
         documentVersionId,
         pageNumbers,
         documentVersion.document.teamId,
+        documentVersion.documentId,
         true,
       );
     }
@@ -245,6 +246,7 @@ export async function POST(request: NextRequest) {
       documentVersionId,
       pageNumbers,
       documentVersion.document.teamId,
+      documentVersion.documentId,
     );
   } catch (error) {
     log({
@@ -263,6 +265,8 @@ async function fetchAndReturnPages(
   pageNumbers: number[],
   /** Owning team, already checked against the link by canIssuePageUrls. */
   teamId: string,
+  /** For refusal logs only. */
+  documentId: string,
   verifiedOwnerPreview = false,
 ) {
   const documentPages = await prisma.documentPage.findMany({
@@ -292,6 +296,9 @@ async function fetchAndReturnPages(
           data: page.file,
           type: storageType,
           teamId,
+          documentId,
+          versionId: documentVersionId,
+          pageNumber: page.pageNumber,
         }),
         ...(signedLinks ? { pageLinks: signedLinks } : {}),
       };
