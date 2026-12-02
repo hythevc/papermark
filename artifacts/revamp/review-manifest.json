@@ -363,9 +363,10 @@
       "scripts/runtime/verify-slack-availability.cjs",
       "scripts/runtime/verify-version-privacy.cjs",
       "scripts/runtime/version-concurrency.cjs",
-      "styles/globals.css"
+      "styles/globals.css",
+      "components/documents/document-header.tsx"
     ],
-    "sourceDigest": "c4f20f6fcfad6de9edcf178f68d0f3a3ca680544828574027fcf024e25d5e177"
+    "sourceDigest": "4022f7d052a684bb9a9d1b0ca0e6bfcb388d9c69a29e90e68584457848ed3dc6"
   },
   "referenceRegistry": "docs/roomline/revamp/REFERENCE_REGISTRY.json",
   "toolReviews": [
@@ -4529,6 +4530,7 @@
     "Competitor public references and catalog screens do not establish a full authenticated competitor audit or measured design/task superiority.",
     "21st authenticated component search awaits rotated credentials; UXCritique, Intuitive Software Design, 12ui generation and imperial CV context were unavailable. Every named reference has an explicit decision.",
     "Marketing is published on Vercel with 21 HTTP checks, 20 desktop/mobile captures and 3 interaction groups passed. The user approved Railway deployment, but automatic approval review rejected applying its 109 staged changes; the SaaS service remains offline. Inherited AGPL/enterprise licenses remain unchanged.",
-    "Normal CI checks evidence integrity, not release readiness. Strict release validation remains incomplete for source-only surfaces and unconfigured services."
+    "Normal CI checks evidence integrity, not release readiness. Strict release validation remains incomplete for source-only surfaces and unconfigured services.",
+    "Object-key authorization change (PR: authorize CloudFront object keys by team and document) touched components/documents/document-header.tsx only to pass the existing teamId prop into getFile for the dashboard download action. No markup, styling or state changed; the download flow was not rendered or browser-verified, so it remains source_only."
   ]
 }
