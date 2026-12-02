@@ -2,9 +2,27 @@ import { DocumentStorageType } from "@prisma/client";
 import { getDownloadUrl } from "@vercel/blob";
 import { match } from "ts-pattern";
 
+import {
+  ObjectKeyAuthorizationError,
+  authorizeObjectKeyForTeam,
+} from "@/lib/files/object-key";
+
 export type GetFileOptions = {
   type: DocumentStorageType;
   data: string;
+  /**
+   * The team the caller has authorised this request for (the signed-in
+   * member's team, or the team of the link being viewed). S3 keys are only
+   * signed when they live under this team's prefix.
+   */
+  teamId: string;
+  /**
+   * For dataroom-link downloads: the dataroom and document the viewer was
+   * authorised for. The signer re-checks that the document is in the
+   * dataroom, both belong to `teamId`, and `data` is one of its files.
+   */
+  dataroomId?: string;
+  documentId?: string;
   isDownload?: boolean;
   /** Signed URL lifetime in milliseconds (server-side S3 only, capped at 1 hour) */
   expiresIn?: number;
@@ -19,6 +37,9 @@ export type GetFileOptions = {
 export const getFile = async ({
   type,
   data,
+  teamId,
+  dataroomId,
+  documentId,
   isDownload = false,
   expiresIn,
   responseContentDisposition,
@@ -32,25 +53,49 @@ export const getFile = async ({
       }
     })
     .with(DocumentStorageType.S3_PATH, async () =>
-      getFileFromS3(data, expiresIn, responseContentDisposition),
+      getFileFromS3({
+        key: data,
+        teamId,
+        dataroomId,
+        documentId,
+        expiresIn,
+        responseContentDisposition,
+      }),
     )
     .exhaustive();
 
   return url;
 };
 
+type SignRequest = {
+  key: string;
+  teamId: string;
+  dataroomId?: string;
+  documentId?: string;
+  expiresIn?: number;
+  responseContentDisposition?: string;
+};
+
 const fetchPresignedUrl = async (
   endpoint: string,
   headers: Record<string, string>,
-  key: string,
-  expiresIn?: number,
-  responseContentDisposition?: string,
+  {
+    key,
+    teamId,
+    dataroomId,
+    documentId,
+    expiresIn,
+    responseContentDisposition,
+  }: SignRequest,
 ): Promise<string> => {
   const response = await fetch(endpoint, {
     method: "POST",
     headers,
     body: JSON.stringify({
       key,
+      teamId,
+      ...(dataroomId && { dataroomId }),
+      ...(documentId && { documentId }),
       ...(expiresIn && { expiresIn }),
       ...(responseContentDisposition && { responseContentDisposition }),
     }),
@@ -83,11 +128,14 @@ const fetchPresignedUrl = async (
   return url;
 };
 
-const getFileFromS3 = async (
-  key: string,
-  expiresIn?: number,
-  responseContentDisposition?: string,
-) => {
+const getFileFromS3 = async (request: SignRequest) => {
+  // Never ask for a signature on a key that is malformed or belongs to a
+  // different team; the signer enforces the same rule again.
+  const authorized = authorizeObjectKeyForTeam(request.key, request.teamId);
+  if (!authorized.ok) {
+    throw new ObjectKeyAuthorizationError(authorized.status, authorized.reason);
+  }
+
   const isServer =
     typeof window === "undefined" && !!process.env.INTERNAL_API_KEY;
 
@@ -98,9 +146,7 @@ const getFileFromS3 = async (
         "Content-Type": "application/json",
         Authorization: `Bearer ${process.env.INTERNAL_API_KEY}`,
       },
-      key,
-      expiresIn,
-      responseContentDisposition,
+      request,
     );
   } else {
     return fetchPresignedUrl(
@@ -108,9 +154,11 @@ const getFileFromS3 = async (
       {
         "Content-Type": "application/json",
       },
-      key,
-      undefined,
-      responseContentDisposition,
+      {
+        key: request.key,
+        teamId: request.teamId,
+        responseContentDisposition: request.responseContentDisposition,
+      },
     );
   }
 };

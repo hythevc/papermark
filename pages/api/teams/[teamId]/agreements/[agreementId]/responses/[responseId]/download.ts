@@ -105,6 +105,7 @@ export default async function handle(
       const url = await getFile({
         type: agreementResponse.signedFileStorageType,
         data: agreementResponse.signedFileKey,
+        teamId,
         isDownload: true,
         responseContentDisposition: buildContentDisposition(
           filename,

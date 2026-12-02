@@ -19,6 +19,7 @@ import {
   SUPPORTED_DOCUMENT_MIME_TYPES,
 } from "@/lib/constants";
 import { getTeamS3ClientAndConfig } from "@/lib/files/aws-client";
+import { authorizeObjectKeyForTeam } from "@/lib/files/object-key";
 import { buildContentDisposition, safeSlugify } from "@/lib/utils";
 import prisma from "@/lib/prisma";
 import { CustomUser } from "@/lib/types";
@@ -168,6 +169,15 @@ export default async function handler(
     const slugifiedName = safeSlugify(name) + ext;
     const originalFileName = `${name}${ext}`;
     const key = `${team.id}/${docId}/${slugifiedName}`;
+
+    // docId comes from the client: never sign an upload URL for a key that is
+    // malformed or would resolve outside this team's prefix.
+    const keyCheck = authorizeObjectKeyForTeam(key, team.id);
+    if (!keyCheck.ok) {
+      return res
+        .status(keyCheck.status)
+        .json({ error: "Invalid upload key", reason: keyCheck.reason });
+    }
 
     const { client, config } = await getTeamS3ClientAndConfig(team.id);
 

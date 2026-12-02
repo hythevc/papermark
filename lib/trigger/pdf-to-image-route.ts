@@ -54,6 +54,7 @@ export const convertPdfToImageRoute = task({
     const signedUrl = await getFile({
       type: documentVersion.storageType,
       data: documentVersion.file,
+      teamId,
       expiresIn: ONE_HOUR,
     });
 

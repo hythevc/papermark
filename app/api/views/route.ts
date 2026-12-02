@@ -797,12 +797,16 @@ export async function POST(request: NextRequest) {
             return {
               ...otherPage,
               file: inWindow
-                ? await getFile({ data: page.file, type: storageType })
+                ? await getFile({
+                    data: page.file,
+                    type: storageType,
+                    teamId: link.teamId!,
+                  })
                 : null,
               // Always sign overlay URLs alongside whichever pages we sign
               // file URLs for; lazy-loaded pages re-sign via /api/views/pages.
               pageLinks: inWindow
-                ? ((await signPageLinks(otherPage.pageLinks)) ??
+                ? ((await signPageLinks(otherPage.pageLinks, link.teamId!)) ??
                   otherPage.pageLinks)
                 : otherPage.pageLinks,
             };
@@ -840,6 +844,7 @@ export async function POST(request: NextRequest) {
           documentVersion.file = await getFile({
             data: documentVersion.file,
             type: documentVersion.storageType,
+            teamId: link.teamId!,
           });
         }
 
@@ -848,11 +853,13 @@ export async function POST(request: NextRequest) {
             documentVersion.file = await getAdvancedExcelFileUrl({
               file: documentVersion.file,
               storageType: documentVersion.storageType,
+              teamId: link.teamId!,
             });
           } else {
             const fileUrl = await getFile({
               data: documentVersion.file,
               type: documentVersion.storageType,
+              teamId: link.teamId!,
             });
 
             const data = await parseSheet({ fileUrl });
@@ -873,6 +880,7 @@ export async function POST(request: NextRequest) {
             const fileUrl = await getFile({
               data: documentVersion.file,
               type: documentVersion.storageType,
+              teamId: link.teamId!,
             });
             htmlContent = await resolveHtmlContentForRender({
               documentId,

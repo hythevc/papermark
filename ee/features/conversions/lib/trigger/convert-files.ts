@@ -145,6 +145,7 @@ export async function convertDocumentVersion(
   const signedUrl = await getFile({
     type: version.storageType,
     data: sourceKey,
+    teamId: payload.teamId,
     expiresIn: ONE_HOUR,
   });
   const input = await readConversionBytes(

@@ -87,6 +87,7 @@ export default async function handle(
     const downloadUrl = await getFile({
       type: version.storageType,
       data: version.originalFile ?? version.file,
+      teamId,
       isDownload: true,
       responseContentDisposition: desiredFileName
         ? buildAttachmentDispositionForName(desiredFileName)

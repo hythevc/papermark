@@ -1,10 +1,14 @@
 import { NextApiRequest, NextApiResponse } from "next";
 
-import { ItemType, ViewType } from "@prisma/client";
+import { DocumentStorageType, ItemType, ViewType } from "@prisma/client";
 import { waitUntil } from "@vercel/functions";
 
 import { getDataroomSessionByLinkIdInPagesRouter } from "@/lib/auth/dataroom-auth";
 import { getFile } from "@/lib/files/get-file";
+import {
+  authorizeDataroomDocument,
+  authorizeDataroomDocumentKey,
+} from "@/lib/files/object-key";
 import { notifyDocumentDownload } from "@/lib/integrations/slack/events";
 import prisma from "@/lib/prisma";
 import {
@@ -68,6 +72,7 @@ export default async function handle(
           dataroom: {
             select: {
               id: true,
+              teamId: true,
               documents: {
                 where: { document: { id: documentId } },
                 select: {
@@ -75,6 +80,7 @@ export default async function handle(
                   document: {
                     select: {
                       id: true,
+                      teamId: true,
                       name: true,
                       versions: {
                         where: { isPrimary: true },
@@ -209,6 +215,37 @@ export default async function handle(
         return res.status(403).json({ error: "Error downloading" });
       }
 
+      // Bind the download to the link's team: the dataroom and the document
+      // must both belong to it, and only an S3 key under that team's prefix
+      // may be signed (malformed key -> 400, anything else -> 403).
+      const downloadDocument = downloadDocuments[0].document!;
+      const downloadVersion = downloadDocument.versions[0];
+      if (!downloadVersion) {
+        return res.status(404).json({ error: "Error downloading" });
+      }
+      const downloadKey =
+        view.link.enableWatermark && downloadVersion.type === "pdf"
+          ? downloadVersion.file
+          : (downloadVersion.originalFile ?? downloadVersion.file);
+      const documentAccess = {
+        linkTeamId: view.link.teamId,
+        sessionDataroomId: session.dataroomId,
+        requestedDocumentId: documentId,
+        dataroom: { id: view.dataroom.id, teamId: view.dataroom.teamId },
+        document: { id: downloadDocument.id, teamId: downloadDocument.teamId },
+      };
+      const access =
+        downloadVersion.storageType === DocumentStorageType.S3_PATH
+          ? authorizeDataroomDocumentKey({
+              key: downloadKey,
+              ...documentAccess,
+            })
+          : authorizeDataroomDocument(documentAccess);
+      if (!access.ok) {
+        return res.status(access.status).json({ error: "Error downloading" });
+      }
+      const linkTeamId = view.link.teamId!;
+
       //creates new view for document
       await prisma.view.create({
         data: {
@@ -241,12 +278,7 @@ export default async function handle(
         console.log("No teamId found, skipping Slack notification");
       }
 
-      const file =
-        view.link.enableWatermark &&
-        downloadDocuments[0].document!.versions[0].type === "pdf"
-          ? downloadDocuments[0].document!.versions[0].file
-          : (downloadDocuments[0].document!.versions[0].originalFile ??
-            downloadDocuments[0].document!.versions[0].file);
+      const file = downloadKey;
 
       // Pre-compute the user-facing download filename (renamed name + correct
       // extension). We pass it as ResponseContentDisposition on the S3
@@ -263,6 +295,11 @@ export default async function handle(
       const downloadUrl = await getFile({
         type: versionForName.storageType,
         data: file,
+        // The signer re-checks that this key is a file of this document, and
+        // that the document is in this dataroom, all within this team.
+        teamId: linkTeamId,
+        dataroomId: view.dataroom.id,
+        documentId: downloadDocument.id,
         isDownload: true,
         responseContentDisposition: desiredFileName
           ? buildAttachmentDispositionForName(desiredFileName)

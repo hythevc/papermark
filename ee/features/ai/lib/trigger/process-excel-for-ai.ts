@@ -114,6 +114,7 @@ export const processExcelForAITask = task({
     const fileUrl = await getFile({
       type: storageType,
       data: filePath,
+      teamId,
       isDownload: true,
     });
 

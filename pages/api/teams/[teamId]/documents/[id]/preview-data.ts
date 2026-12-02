@@ -130,10 +130,10 @@ export default async function handle(
           return {
             ...otherPageData,
             file: inWindow
-              ? await getFile({ data: page.file, type: storageType })
+              ? await getFile({ data: page.file, type: storageType, teamId })
               : null,
             pageLinks: inWindow
-              ? ((await signPageLinks(otherPageData.pageLinks)) ??
+              ? ((await signPageLinks(otherPageData.pageLinks, teamId)) ??
                 otherPageData.pageLinks)
               : otherPageData.pageLinks,
           };
@@ -144,6 +144,7 @@ export default async function handle(
       returnData.file = await getFile({
         data: primaryVersion.file,
         type: primaryVersion.storageType,
+        teamId,
       });
       returnData.numPages = 1;
     } else if (primaryVersion.type === "sheet") {
@@ -152,6 +153,7 @@ export default async function handle(
         returnData.file = await getAdvancedExcelFileUrl({
           file: primaryVersion.file,
           storageType: primaryVersion.storageType,
+          teamId,
         });
         returnData.numPages = 1;
       }
@@ -168,6 +170,7 @@ export default async function handle(
         const fileUrl = await getFile({
           data: primaryVersion.file,
           type: primaryVersion.storageType,
+          teamId,
         });
         returnData.htmlContent = await resolveHtmlContentForRender({
           documentId,

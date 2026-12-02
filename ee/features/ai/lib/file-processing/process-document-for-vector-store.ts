@@ -10,17 +10,20 @@ import { getFile } from "@/lib/files/get-file";
  * Downloads the file from storage and returns it as a buffer
  * @param filePath - The file path/key in storage
  * @param storageType - The storage type (S3_PATH or VERCEL_BLOB)
+ * @param teamId - The team that owns the document; the key must belong to it
  * @returns File ID
  */
 export async function processDocumentForVectorStore(
   filePath: string,
   storageType: DocumentStorageType,
+  teamId: string,
 ): Promise<{ fileId: string }> {
   try {
     // Get the file URL
     const fileUrl = await getFile({
       type: storageType,
       data: filePath,
+      teamId,
       isDownload: true,
     });
 

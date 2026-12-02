@@ -111,7 +111,12 @@ export async function POST(request: NextRequest) {
         );
       }
 
-      return await fetchAndReturnPages(documentVersionId, pageNumbers, true);
+      return await fetchAndReturnPages(
+        documentVersionId,
+        pageNumbers,
+        documentVersion.document.teamId,
+        true,
+      );
     }
 
     // Standard view-based auth path
@@ -236,7 +241,11 @@ export async function POST(request: NextRequest) {
         { status: 403 },
       );
     }
-    return await fetchAndReturnPages(documentVersionId, pageNumbers);
+    return await fetchAndReturnPages(
+      documentVersionId,
+      pageNumbers,
+      documentVersion.document.teamId,
+    );
   } catch (error) {
     log({
       message: `Failed to fetch page URLs. \n\n ${error}`,
@@ -252,6 +261,8 @@ export async function POST(request: NextRequest) {
 async function fetchAndReturnPages(
   documentVersionId: string,
   pageNumbers: number[],
+  /** Owning team, already checked against the link by canIssuePageUrls. */
+  teamId: string,
   verifiedOwnerPreview = false,
 ) {
   const documentPages = await prisma.documentPage.findMany({
@@ -274,10 +285,10 @@ async function fetchAndReturnPages(
       // Re-sign overlay URLs alongside the page-image URL — they share the
       // same TTL and the viewer needs both refreshed when it lazy-loads a
       // page outside the initial window.
-      const signedLinks = await signPageLinks(pageLinks);
+      const signedLinks = await signPageLinks(pageLinks, teamId);
       return {
         pageNumber: page.pageNumber,
-        file: await getFile({ data: page.file, type: storageType }),
+        file: await getFile({ data: page.file, type: storageType, teamId }),
         ...(signedLinks ? { pageLinks: signedLinks } : {}),
       };
     }),

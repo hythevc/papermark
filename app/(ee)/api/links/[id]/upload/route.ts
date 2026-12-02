@@ -10,6 +10,7 @@ import { z } from "zod";
 
 import { processDocument } from "@/lib/api/documents/process-document";
 import { verifyDataroomSession } from "@/lib/auth/dataroom-auth";
+import { authorizeObjectKeyForTeam } from "@/lib/files/object-key";
 import prisma from "@/lib/prisma";
 import { sendDataroomChangeNotificationTask } from "@/lib/trigger/dataroom-change-notification";
 import { sendDataroomUploadNotificationTask } from "@/lib/trigger/dataroom-upload-notification";
@@ -154,13 +155,15 @@ export async function POST(
         taskId,
       );
     // Viewer binary uploads are stored by TUS inside the owning team's prefix.
-    if (
-      !documentData.key.startsWith(`${teamId}/`) ||
-      documentData.key.split("/").some((part) => part === "..")
-    ) {
+    // A plain prefix check misses encoded traversal (`%2e%2e`), backslashes
+    // and empty segments, so use the shared object-key authorization.
+    const uploadKey = authorizeObjectKeyForTeam(documentData.key, teamId);
+    if (!uploadKey.ok) {
       throw new RequestListAccessError(
-        403,
-        "This file does not belong to this room's workspace.",
+        uploadKey.status,
+        uploadKey.status === 400
+          ? "This file reference is not valid."
+          : "This file does not belong to this room's workspace.",
       );
     }
 

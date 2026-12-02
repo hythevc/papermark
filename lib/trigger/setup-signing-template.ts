@@ -84,6 +84,7 @@ export const setupSigningTemplateTask = task({
     const fileUrl = await getFile({
       type: payload.file.storageType,
       data: payload.file.data,
+      teamId: payload.teamId,
       expiresIn: ONE_HOUR,
     });
 

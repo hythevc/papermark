@@ -30,6 +30,7 @@ export const getFileForDocumentPage = async ({
     },
     select: {
       id: true,
+      document: { select: { teamId: true } },
     },
     orderBy: {
       versionNumber: "desc",
@@ -64,5 +65,6 @@ export const getFileForDocumentPage = async ({
   return getFile({
     type: documentPage.storageType,
     data: documentPage.file,
+    teamId: documentVersion.document.teamId,
   });
 };
