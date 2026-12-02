@@ -62,7 +62,6 @@ test("accepts ordinary filename characters that are not path syntax", () => {
     "deck...v2.pptx",
     "..hidden-looking.txt",
     "report..pdf",
-    "100%.xlsx",
   ]) {
     const result = parseObjectKey(`${TEAM_A}/${DOC}/${fileName}`);
     assert.equal(result.ok, true, fileName);
@@ -357,4 +356,99 @@ test("dataroom download without a storage key still requires same-team dataroom 
     authorizeDataroomDocument({ ...input, sessionDataroomId: ROOM_B }),
     { ok: false, status: 403, reason: "dataroom_mismatch" },
   );
+});
+
+// --- Mixed / incomplete percent-encodings (verifier finding on 7d906c8) ---
+
+test("accepts a valid key whose filename is literal and percent-free", () => {
+  const result = parseObjectKey(
+    `${TEAM_A}/${DOC}/quarterly-board-pack-final.pdf`,
+  );
+  assert.equal(result.ok, true);
+  if (result.ok)
+    assert.equal(result.value.fileName, "quarterly-board-pack-final.pdf");
+});
+
+const mixedEncodingCases: Array<[string, string, string]> = [
+  // Each decodes to `..` after two decodes; none may reach a signer.
+  ["%25%32%65 (encoded %, 2, e)", "%25%32%65%25%32%65", "encoded_traversal"],
+  ["%%32%65 (bare % then encoded 2e)", "%%32%65%%32%65", "encoded_traversal"],
+  ["%2e%252e (mixed depth)", "%2e%252e", "encoded_traversal"],
+  ["%252e%2e (mixed depth, reversed)", "%252e%2e", "encoded_traversal"],
+  [
+    "%25%32%66 (double-encoded slash)",
+    `x%25%32%66..%25%32%66${TEAM_B}`,
+    "encoded_traversal",
+  ],
+  [
+    "%%35%63 (bare % then encoded 5c)",
+    `..%%35%63${TEAM_B}`,
+    "encoded_traversal",
+  ],
+  ["%%30%61 (bare % then encoded 0a)", "file%%30%61.pdf", "control_character"],
+];
+
+for (const [name, segment, reason] of mixedEncodingCases) {
+  test(`document key: rejects ${name} with 400`, () => {
+    const result = parseObjectKey(`${TEAM_A}/${DOC}/${segment}/f.pdf`);
+    assert.deepEqual(result, { ok: false, status: 400, reason });
+  });
+
+  test(`structural check: rejects ${name} with 400`, () => {
+    const result = validateObjectKeyStructure(
+      `freeze-archives/${segment}/x.zip`,
+    );
+    assert.deepEqual(result, { ok: false, status: 400, reason });
+  });
+}
+
+test("document key: rejects a lone trailing % with 400", () => {
+  assert.deepEqual(parseObjectKey(`${TEAM_A}/${DOC}/file.pdf%`), {
+    ok: false,
+    status: 400,
+    reason: "invalid_percent_encoding",
+  });
+});
+
+test("document key: rejects % not followed by two hex digits, any %25, and invalid UTF-8 escapes", () => {
+  for (const fileName of [
+    "100%.xlsx",
+    "file%2.pdf",
+    "file%zz.pdf",
+    "file%2541.pdf",
+    "file%c0%ae.pdf",
+    "file%ff.pdf",
+  ]) {
+    assert.deepEqual(
+      parseObjectKey(`${TEAM_A}/${DOC}/${fileName}`),
+      { ok: false, status: 400, reason: "invalid_percent_encoding" },
+      fileName,
+    );
+  }
+});
+
+test("structural check: keeps archive names with a literal % that is not an escape", () => {
+  for (const key of [
+    "Deal 100% final-20260202T131428Z.zip",
+    "freeze-archives/Room 50% done-x1Y2-20260202T131428Z.zip",
+  ]) {
+    assert.equal(validateObjectKeyStructure(key).ok, true, key);
+  }
+});
+
+test("structural check: rejects encodings nested deeper than the decode limit", () => {
+  assert.deepEqual(
+    validateObjectKeyStructure("freeze-archives/x%252525252541.zip"),
+    { ok: false, status: 400, reason: "invalid_percent_encoding" },
+  );
+});
+
+test("legitimate nested keys still pass after the encoding hardening", () => {
+  for (const key of [
+    `${TEAM_A}/${DOC}/clversion0000000000000/page-1.png`,
+    `${TEAM_A}/${DOC}/redacted-job_1/contract.pdf`,
+    `${TEAM_A}/agreements/clagreement00/signed/clresponse00.pdf`,
+  ]) {
+    assert.equal(authorizeObjectKeyForTeam(key, TEAM_A).ok, true, key);
+  }
 });

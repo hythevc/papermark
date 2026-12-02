@@ -25,6 +25,7 @@ export type ObjectKeyRejectionReason =
   | "backslash"
   | "control_character"
   | "encoded_traversal"
+  | "invalid_percent_encoding"
   | "url_delimiter"
   | "empty_segment"
   | "dot_segment"
@@ -81,6 +82,26 @@ const ENCODED_CONTROL_CHARACTER = /%(?:25)*(?:[01][0-9a-f]|7f)/i;
  */
 const ENCODED_PATH_SYNTAX = /%(?:25)*(?:2e|2f|5c)/i;
 
+/**
+ * Mixed or incomplete encodings (`%25%32%65`, `%%32%65`) slip past the
+ * regexes above yet decode to `.` after two decodes, so every segment is also
+ * percent-decoded repeatedly and re-checked after each decode. Legitimate keys
+ * need at most one decode; anything still changing after this many decodes is
+ * refused.
+ */
+const MAX_PERCENT_DECODES = 4;
+
+/** A run of well-formed `%XX` escapes. */
+const PERCENT_ESCAPE_RUN = /(?:%[0-9a-f]{2})+/gi;
+
+/**
+ * Document keys are slugified at upload, so the only `%` they may contain is
+ * the start of a single, well-formed escape: a `%` not followed by two hex
+ * digits, or any `%25` (an encoded `%`, i.e. a second encoding layer), is
+ * refused outright.
+ */
+const MALFORMED_OR_NESTED_PERCENT = /%(?![0-9a-f]{2})|%25/i;
+
 /** Thrown when a caller asks to sign a key that fails authorization. */
 export class ObjectKeyAuthorizationError extends Error {
   readonly name = "ObjectKeyAuthorizationError";
@@ -102,6 +123,48 @@ function reject<Reason extends string>(
 
 function utf8Length(value: string): number {
   return new TextEncoder().encode(value).length;
+}
+
+/**
+ * Decode well-formed `%XX` runs once, leaving any other `%` literal, as a
+ * lenient URL decoder would. If a run is not valid UTF-8, its ASCII escapes
+ * (which include every path-syntax and control byte) are still decoded.
+ */
+function percentDecodeOnce(value: string): string {
+  return value.replace(PERCENT_ESCAPE_RUN, (run) => {
+    try {
+      return decodeURIComponent(run);
+    } catch {
+      return run.replace(/%([0-7][0-9a-f])/gi, (_, hex: string) =>
+        String.fromCharCode(parseInt(hex, 16)),
+      );
+    }
+  });
+}
+
+/**
+ * Decode `segment` up to {@link MAX_PERCENT_DECODES} times and re-run the
+ * dot, slash, backslash and control-character checks after every decode.
+ */
+function checkDecodedSegment(segment: string): ObjectKeyRejectionReason | null {
+  let current = segment;
+  for (let decodes = 0; decodes < MAX_PERCENT_DECODES; decodes++) {
+    const next = percentDecodeOnce(current);
+    if (next === current) return null;
+    if (CONTROL_CHARACTER.test(next)) return "control_character";
+    if (
+      next === "." ||
+      next === ".." ||
+      next.includes("/") ||
+      next.includes("\\")
+    ) {
+      return "encoded_traversal";
+    }
+    current = next;
+  }
+  return percentDecodeOnce(current) === current
+    ? null
+    : "invalid_percent_encoding";
 }
 
 export function isValidIdSegment(value: unknown): value is string {
@@ -137,6 +200,10 @@ export function validateObjectKeyStructure(
   if (segments.some((segment) => segment.length === 0)) {
     return reject(400, "empty_segment");
   }
+  for (const segment of segments) {
+    const decodedProblem = checkDecodedSegment(segment);
+    if (decodedProblem) return reject(400, decodedProblem);
+  }
 
   return { ok: true, segments };
 }
@@ -152,6 +219,15 @@ export function parseObjectKey(key: unknown): ParseObjectKeyResult {
   const documentKey = key as string;
   if (documentKey.includes("?") || documentKey.includes("#")) {
     return reject(400, "url_delimiter");
+  }
+  if (MALFORMED_OR_NESTED_PERCENT.test(documentKey)) {
+    return reject(400, "invalid_percent_encoding");
+  }
+  try {
+    decodeURIComponent(documentKey);
+  } catch {
+    // Escapes that are not valid UTF-8 (e.g. overlong `%c0%ae` for `.`).
+    return reject(400, "invalid_percent_encoding");
   }
 
   const [teamId, docId, ...fileSegments] = structure.segments;

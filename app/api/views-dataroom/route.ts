@@ -20,6 +20,7 @@ import { sendOtpVerificationEmail } from "@/lib/emails/send-email-otp-verificati
 import { getFeatureFlags } from "@/lib/featureFlags";
 import { getAdvancedExcelFileUrl } from "@/lib/files/advanced-excel-url";
 import { getFile } from "@/lib/files/get-file";
+import { signPageFileOrNull } from "@/lib/files/sign-page-file";
 import { signPageLinks } from "@/lib/files/sign-page-links";
 import { newId } from "@/lib/id-helper";
 import {
@@ -1295,8 +1296,10 @@ export async function POST(request: NextRequest) {
             const inWindow = index >= signStart && index < signEnd;
             return {
               ...otherPage,
+              // A refused page key becomes null (unloaded) rather than
+              // failing every other page in this response.
               file: inWindow
-                ? await getFile({
+                ? await signPageFileOrNull({
                     data: page.file,
                     type: storageType,
                     teamId: link.teamId!,

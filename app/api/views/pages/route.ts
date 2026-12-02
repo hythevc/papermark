@@ -8,7 +8,7 @@ import { authOptions } from "@/lib/auth/auth-options";
 import { verifyDataroomSession } from "@/lib/auth/dataroom-auth";
 import { verifyLinkSession } from "@/lib/auth/link-session";
 import { verifyPreviewSession } from "@/lib/auth/preview-auth";
-import { getFile } from "@/lib/files/get-file";
+import { signPageFileOrNull } from "@/lib/files/sign-page-file";
 import { signPageLinks } from "@/lib/files/sign-page-links";
 import prisma from "@/lib/prisma";
 import { ratelimit } from "@/lib/redis";
@@ -279,7 +279,7 @@ async function fetchAndReturnPages(
     },
   });
 
-  const pagesWithUrls = await Promise.all(
+  const signedPages = await Promise.all(
     documentPages.map(async (page) => {
       const { storageType, pageLinks } = page;
       // Re-sign overlay URLs alongside the page-image URL — they share the
@@ -288,10 +288,20 @@ async function fetchAndReturnPages(
       const signedLinks = await signPageLinks(pageLinks, teamId);
       return {
         pageNumber: page.pageNumber,
-        file: await getFile({ data: page.file, type: storageType, teamId }),
+        file: await signPageFileOrNull({
+          data: page.file,
+          type: storageType,
+          teamId,
+        }),
         ...(signedLinks ? { pageLinks: signedLinks } : {}),
       };
     }),
+  );
+
+  // Leave out pages whose key was refused; the viewer keeps them unloaded
+  // instead of losing every other page in this batch.
+  const pagesWithUrls = signedPages.filter(
+    (page): page is typeof page & { file: string } => page.file !== null,
   );
 
   return NextResponse.json(

@@ -192,6 +192,11 @@ test("rejects a key whose team prefix escapes via traversal with 400", async () 
     `${TEAM_A}/doc_upload_a/%2e%2e/%2e%2e/${KEY_B}`,
     `${TEAM_A}/doc_upload_a/..%2f..%2f${KEY_B}`,
     `${TEAM_A}\\..\\${KEY_B}`,
+    // Mixed / incomplete encodings that decode to `..` after two decodes.
+    `${TEAM_A}/doc_upload_a/%25%32%65%25%32%65/%25%32%65%25%32%65/${KEY_B}`,
+    `${TEAM_A}/doc_upload_a/%%32%65%%32%65/%%32%65%%32%65/${KEY_B}`,
+    `${TEAM_A}/doc_upload_a/%2e%252e/%252e%2e/${KEY_B}`,
+    `${TEAM_A}/doc_upload_a/board-pack.pdf%`,
   ]) {
     const response = await call(handler, { body: { key, teamId: TEAM_A } });
     assert.equal(response.status, 400, key);

@@ -366,7 +366,7 @@
       "styles/globals.css",
       "components/documents/document-header.tsx"
     ],
-    "sourceDigest": "4022f7d052a684bb9a9d1b0ca0e6bfcb388d9c69a29e90e68584457848ed3dc6"
+    "sourceDigest": "1651c1e4d28e210a3216b6355ccacdfe8aeaf5fcfc66939635867bda9524a4bb"
   },
   "referenceRegistry": "docs/roomline/revamp/REFERENCE_REGISTRY.json",
   "toolReviews": [
@@ -4531,6 +4531,7 @@
     "21st authenticated component search awaits rotated credentials; UXCritique, Intuitive Software Design, 12ui generation and imperial CV context were unavailable. Every named reference has an explicit decision.",
     "Marketing is published on Vercel with 21 HTTP checks, 20 desktop/mobile captures and 3 interaction groups passed. The user approved Railway deployment, but automatic approval review rejected applying its 109 staged changes; the SaaS service remains offline. Inherited AGPL/enterprise licenses remain unchanged.",
     "Normal CI checks evidence integrity, not release readiness. Strict release validation remains incomplete for source-only surfaces and unconfigured services.",
-    "Object-key authorization change (PR: authorize CloudFront object keys by team and document) touched components/documents/document-header.tsx only to pass the existing teamId prop into getFile for the dashboard download action. No markup, styling or state changed; the download flow was not rendered or browser-verified, so it remains source_only."
+    "Object-key authorization change (PR: authorize CloudFront object keys by team and document) touched components/documents/document-header.tsx only to pass the existing teamId prop into getFile for the dashboard download action. No markup, styling or state changed; the download flow was not rendered or browser-verified, so it remains source_only.",
+    "Object-key hardening follow-up changed viewer page-signing APIs (app/api/views, app/api/views-dataroom, app/api/views/pages): a page whose stored key is refused is now returned unsigned (left unloaded) instead of failing the whole response. No markup changed; this behaviour was unit-tested at the helper level only and was not rendered or browser-verified."
   ]
 }

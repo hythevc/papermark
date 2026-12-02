@@ -116,6 +116,9 @@ test("rejects traversal keys with 400 before any membership lookup", async () =>
   for (const key of [
     `${TEAM_A}/../${KEY_B}`,
     `${TEAM_A}/doc_upload_a/%2e%2e/%2e%2e/${KEY_B}`,
+    `${TEAM_A}/doc_upload_a/%25%32%65%25%32%65/%25%32%65%25%32%65/${KEY_B}`,
+    `${TEAM_A}/doc_upload_a/%%32%65%%32%65/%%32%65%%32%65/${KEY_B}`,
+    `${TEAM_A}/doc_upload_a/board-pack.pdf%`,
     `${TEAM_A}\\..\\${KEY_B}`,
     `/${KEY_A}`,
     `${TEAM_A}//x.pdf`,
