@@ -80,6 +80,7 @@ export const processVideo = task({
       const signedUrl = await getFile({
         data: version.file,
         type: version.storageType,
+        teamId: version.document.teamId,
         expiresIn: ONE_HOUR,
       });
 

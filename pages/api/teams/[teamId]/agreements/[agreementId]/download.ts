@@ -97,8 +97,9 @@ export default async function handle(
         const linkId = urlParts[1].split(/[/?#]/)[0]; // Get linkId, remove any query params or fragments
 
         // Fetch the link and its document
+        // Only links of this team may supply the agreement document.
         link = await prisma.link.findUnique({
-          where: { id: linkId },
+          where: { id: linkId, teamId },
           include: {
             document: {
               select: {
@@ -146,6 +147,7 @@ export default async function handle(
         const fileUrl = await getFile({
           type: storageType,
           data: fileKey,
+          teamId,
           isDownload: true,
         });
 

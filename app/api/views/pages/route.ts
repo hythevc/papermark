@@ -8,7 +8,7 @@ import { authOptions } from "@/lib/auth/auth-options";
 import { verifyDataroomSession } from "@/lib/auth/dataroom-auth";
 import { verifyLinkSession } from "@/lib/auth/link-session";
 import { verifyPreviewSession } from "@/lib/auth/preview-auth";
-import { getFile } from "@/lib/files/get-file";
+import { signPageFileOrNull } from "@/lib/files/sign-page-file";
 import { signPageLinks } from "@/lib/files/sign-page-links";
 import prisma from "@/lib/prisma";
 import { ratelimit } from "@/lib/redis";
@@ -111,7 +111,13 @@ export async function POST(request: NextRequest) {
         );
       }
 
-      return await fetchAndReturnPages(documentVersionId, pageNumbers, true);
+      return await fetchAndReturnPages(
+        documentVersionId,
+        pageNumbers,
+        documentVersion.document.teamId,
+        documentVersion.documentId,
+        true,
+      );
     }
 
     // Standard view-based auth path
@@ -236,7 +242,12 @@ export async function POST(request: NextRequest) {
         { status: 403 },
       );
     }
-    return await fetchAndReturnPages(documentVersionId, pageNumbers);
+    return await fetchAndReturnPages(
+      documentVersionId,
+      pageNumbers,
+      documentVersion.document.teamId,
+      documentVersion.documentId,
+    );
   } catch (error) {
     log({
       message: `Failed to fetch page URLs. \n\n ${error}`,
@@ -252,6 +263,10 @@ export async function POST(request: NextRequest) {
 async function fetchAndReturnPages(
   documentVersionId: string,
   pageNumbers: number[],
+  /** Owning team, already checked against the link by canIssuePageUrls. */
+  teamId: string,
+  /** For refusal logs only. */
+  documentId: string,
   verifiedOwnerPreview = false,
 ) {
   const documentPages = await prisma.documentPage.findMany({
@@ -268,19 +283,32 @@ async function fetchAndReturnPages(
     },
   });
 
-  const pagesWithUrls = await Promise.all(
+  const signedPages = await Promise.all(
     documentPages.map(async (page) => {
       const { storageType, pageLinks } = page;
       // Re-sign overlay URLs alongside the page-image URL — they share the
       // same TTL and the viewer needs both refreshed when it lazy-loads a
       // page outside the initial window.
-      const signedLinks = await signPageLinks(pageLinks);
+      const signedLinks = await signPageLinks(pageLinks, teamId);
       return {
         pageNumber: page.pageNumber,
-        file: await getFile({ data: page.file, type: storageType }),
+        file: await signPageFileOrNull({
+          data: page.file,
+          type: storageType,
+          teamId,
+          documentId,
+          versionId: documentVersionId,
+          pageNumber: page.pageNumber,
+        }),
         ...(signedLinks ? { pageLinks: signedLinks } : {}),
       };
     }),
+  );
+
+  // Leave out pages whose key was refused; the viewer keeps them unloaded
+  // instead of losing every other page in this batch.
+  const pagesWithUrls = signedPages.filter(
+    (page): page is typeof page & { file: string } => page.file !== null,
   );
 
   return NextResponse.json(

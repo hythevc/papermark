@@ -680,6 +680,7 @@ export default function DocumentHeader({
         const downloadUrl = await getFile({
           type: documentVersion.storageType,
           data: documentVersion.originalFile ?? documentVersion.file,
+          teamId,
           isDownload: true,
         });
 

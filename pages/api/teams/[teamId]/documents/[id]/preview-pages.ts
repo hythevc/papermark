@@ -103,10 +103,10 @@ export default async function handle(
     const pagesWithUrls = await Promise.all(
       documentPages.map(async (page) => {
         const { storageType, pageLinks } = page;
-        const signedLinks = await signPageLinks(pageLinks);
+        const signedLinks = await signPageLinks(pageLinks, teamId);
         return {
           pageNumber: page.pageNumber,
-          file: await getFile({ data: page.file, type: storageType }),
+          file: await getFile({ data: page.file, type: storageType, teamId }),
           ...(signedLinks ? { pageLinks: signedLinks } : {}),
         };
       }),

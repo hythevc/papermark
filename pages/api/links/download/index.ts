@@ -1,10 +1,11 @@
 import { NextApiRequest, NextApiResponse } from "next";
 
-import { LinkType } from "@prisma/client";
+import { DocumentStorageType, LinkType } from "@prisma/client";
 
 import { verifyDataroomSessionInPagesRouter } from "@/lib/auth/dataroom-auth";
 import { verifyLinkSessionInPagesRouter } from "@/lib/auth/link-session";
 import { getFile } from "@/lib/files/get-file";
+import { authorizeObjectKeyForTeam } from "@/lib/files/object-key";
 import { notifyDocumentDownload } from "@/lib/integrations/slack/events";
 import prisma from "@/lib/prisma";
 import {
@@ -42,6 +43,7 @@ export default async function handle(
           link: {
             select: {
               linkType: true,
+              teamId: true,
               emailAuthenticated: true,
               allowDownload: true,
               expiresAt: true,
@@ -120,6 +122,28 @@ export default async function handle(
         }
       }
 
+      // The link authorises this download, so the document must belong to the
+      // link's team; only keys under that team are ever signed below.
+      const linkTeamId = view.link.teamId;
+      if (
+        !linkTeamId ||
+        !view.document ||
+        view.document.teamId !== linkTeamId
+      ) {
+        return res.status(403).json({ error: "Error downloading" });
+      }
+      // Dataroom-link downloads must name their dataroom so the signer can
+      // verify the document is still in it (and in this team).
+      const dataroomContext =
+        view.link.linkType === LinkType.DATAROOM_LINK
+          ? view.dataroomId
+            ? { dataroomId: view.dataroomId, documentId: view.document.id }
+            : null
+          : {};
+      if (dataroomContext === null) {
+        return res.status(403).json({ error: "Error downloading" });
+      }
+
       // if document is downloadOnly, always allow. Otherwise, check link settings.
       if (!view.document?.downloadOnly && !view.link.allowDownload) {
         return res.status(403).json({ error: "Error downloading" });
@@ -155,6 +179,28 @@ export default async function handle(
         return res.status(403).json({ error: "Error downloading" });
       }
 
+      // get the file to be downloaded, if watermark is enabled and document is not pdf, then get the pdf file, otherwise return the original file
+      // if watermark is enabled and watermark config is present and document version is pdf, then get the file
+      // if watermark is not enabled, then get the original file
+      const file =
+        view.link.enableWatermark &&
+        view.link.watermarkConfig &&
+        view.document!.versions[0].type === "pdf"
+          ? view.document!.versions[0].file
+          : (view.document!.versions[0].originalFile ??
+            view.document!.versions[0].file);
+
+      if (
+        view.document!.versions[0].storageType === DocumentStorageType.S3_PATH
+      ) {
+        const keyAccess = authorizeObjectKeyForTeam(file, linkTeamId);
+        if (!keyAccess.ok) {
+          return res
+            .status(keyAccess.status)
+            .json({ error: "Error downloading" });
+        }
+      }
+
       // update the view with the downloadedAt timestamp
       await prisma.view.update({
         where: { id: viewId },
@@ -176,17 +222,6 @@ export default async function handle(
         }
       }
 
-      // get the file to be downloaded, if watermark is enabled and document is not pdf, then get the pdf file, otherwise return the original file
-      // if watermark is enabled and watermark config is present and document version is pdf, then get the file
-      // if watermark is not enabled, then get the original file
-      const file =
-        view.link.enableWatermark &&
-        view.link.watermarkConfig &&
-        view.document!.versions[0].type === "pdf"
-          ? view.document!.versions[0].file
-          : (view.document!.versions[0].originalFile ??
-            view.document!.versions[0].file);
-
       // Pre-compute the user-facing filename (renamed doc name + correct
       // extension). Pass it as ResponseContentDisposition so the browser
       // uses our name even when downloading via direct presigned URL.
@@ -199,6 +234,8 @@ export default async function handle(
       const downloadUrl = await getFile({
         type: view.document!.versions[0].storageType,
         data: file,
+        teamId: linkTeamId,
+        ...dataroomContext,
         isDownload: true,
         responseContentDisposition: desiredFileName
           ? buildAttachmentDispositionForName(desiredFileName)

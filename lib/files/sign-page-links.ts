@@ -23,6 +23,8 @@ import { getFile } from "./get-file";
  */
 export async function signPageLinks(
   pageLinks: unknown,
+  /** Team the viewer is authorised for; every stored ref must belong to it. */
+  teamId: string,
   /** Defaults to S3 lifetime; we use the same cap as the page-image URLs. */
   expiresIn?: number,
 ): Promise<PageLink[] | undefined> {
@@ -47,14 +49,14 @@ export async function signPageLinks(
       };
 
       if (media.src) {
-        out.href = await signRef(media.src, expiresIn);
+        out.href = await signRef(media.src, teamId, expiresIn);
       } else if (media.href) {
         // Legacy: external URL baked in directly.
         out.href = media.href;
       }
 
       if (media.poster) {
-        out.posterUrl = await signRef(media.poster, expiresIn);
+        out.posterUrl = await signRef(media.poster, teamId, expiresIn);
       }
 
       return out;
@@ -64,11 +66,13 @@ export async function signPageLinks(
 
 async function signRef(
   ref: StoredFileRef,
+  teamId: string,
   expiresIn?: number,
 ): Promise<string> {
   return getFile({
     type: ref.storageType,
     data: ref.data,
+    teamId,
     ...(expiresIn ? { expiresIn } : {}),
   });
 }

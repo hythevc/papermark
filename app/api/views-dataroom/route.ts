@@ -20,6 +20,7 @@ import { sendOtpVerificationEmail } from "@/lib/emails/send-email-otp-verificati
 import { getFeatureFlags } from "@/lib/featureFlags";
 import { getAdvancedExcelFileUrl } from "@/lib/files/advanced-excel-url";
 import { getFile } from "@/lib/files/get-file";
+import { signPageFileOrNull } from "@/lib/files/sign-page-file";
 import { signPageLinks } from "@/lib/files/sign-page-links";
 import { newId } from "@/lib/id-helper";
 import {
@@ -1295,11 +1296,20 @@ export async function POST(request: NextRequest) {
             const inWindow = index >= signStart && index < signEnd;
             return {
               ...otherPage,
+              // A refused page key becomes null (unloaded) rather than
+              // failing every other page in this response.
               file: inWindow
-                ? await getFile({ data: page.file, type: storageType })
+                ? await signPageFileOrNull({
+                    data: page.file,
+                    type: storageType,
+                    teamId: link.teamId!,
+                    documentId: resolvedDocumentId,
+                    versionId: documentVersionId,
+                    pageNumber: page.pageNumber,
+                  })
                 : null,
               pageLinks: inWindow
-                ? ((await signPageLinks(otherPage.pageLinks)) ??
+                ? ((await signPageLinks(otherPage.pageLinks, link.teamId!)) ??
                   otherPage.pageLinks)
                 : otherPage.pageLinks,
             };
@@ -1337,6 +1347,7 @@ export async function POST(request: NextRequest) {
           documentVersion.file = await getFile({
             data: documentVersion.file,
             type: documentVersion.storageType,
+            teamId: link.teamId!,
           });
         }
         // For link documents, the file is already a URL, no processing needed
@@ -1351,11 +1362,13 @@ export async function POST(request: NextRequest) {
             documentVersion.file = await getAdvancedExcelFileUrl({
               file: documentVersion.file,
               storageType: documentVersion.storageType,
+              teamId: link.teamId!,
             });
           } else {
             const fileUrl = await getFile({
               data: documentVersion.file,
               type: documentVersion.storageType,
+              teamId: link.teamId!,
             });
 
             const data = await parseSheet({ fileUrl });
@@ -1376,6 +1389,7 @@ export async function POST(request: NextRequest) {
             const fileUrl = await getFile({
               data: documentVersion.file,
               type: documentVersion.storageType,
+              teamId: link.teamId!,
             });
             htmlContent = await resolveHtmlContentForRender({
               documentId: resolvedDocumentId,

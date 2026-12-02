@@ -8,6 +8,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth/auth-options";
 
 import { ONE_MINUTE, ONE_SECOND } from "@/lib/constants";
+import { validateObjectKeyStructure } from "@/lib/files/object-key";
 import prisma from "@/lib/prisma";
 import { CustomUser } from "@/lib/types";
 
@@ -59,6 +60,17 @@ export async function GET(
       return NextResponse.json(
         { error: "No freeze archive available for this dataroom" },
         { status: 400 },
+      );
+    }
+
+    // Freeze archives live at `freeze-archives/<name>.zip` in the archive
+    // bucket (bound to this team by the team-scoped dataroom row above), so
+    // only the structural key checks apply here.
+    const archiveKey = validateObjectKeyStructure(dataroom.freezeArchiveUrl);
+    if (!archiveKey.ok) {
+      return NextResponse.json(
+        { error: "Invalid archive key" },
+        { status: archiveKey.status },
       );
     }
 

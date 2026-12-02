@@ -3,6 +3,11 @@ import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
 import { getTeamStorageConfigById } from "@/ee/features/storage/config";
 
+import {
+  ObjectKeyAuthorizationError,
+  validateObjectKeyStructure,
+} from "@/lib/files/object-key";
+
 export interface S3KeyInfo {
   bucket: string;
   key: string;
@@ -62,6 +67,14 @@ export async function generateFreshPresignedUrl(
   s3Key: S3KeyInfo,
   expiresInSeconds: number = THREE_DAYS_IN_SECONDS,
 ): Promise<string> {
+  // Bulk-download zips are not `teamId/docId/filename` objects; their team
+  // binding is the team-scoped download job. Still never sign a key with
+  // traversal, encoded path syntax, control characters or empty segments.
+  const structure = validateObjectKeyStructure(s3Key.key);
+  if (!structure.ok) {
+    throw new ObjectKeyAuthorizationError(structure.status, structure.reason);
+  }
+
   const config = await getTeamStorageConfigById(teamId);
 
   const client = new S3Client({
